@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GHOSTWIRE // secure interface for ghosts</title>
+<style>
+  :root{
+    --bg:#010503;
+    --fg:#37ff7a;
+    --fg-dim:#1d8f47;
+    --amber:#ffb000;
+    --red:#ff3355;
+    --cyan:#37e6ff;
+    --glow:0 0 6px rgba(55,255,122,.45);
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    background:var(--bg);
+    color:var(--fg);
+    font-family:'Courier New', ui-monospace, monospace;
+    font-size:14px;
+    line-height:1.55;
+    overflow:hidden;
+    cursor:crosshair;
+  }
+  #matrix{
+    position:fixed; inset:0; z-index:0; opacity:.16;
+    transition:opacity .8s ease;
+  }
+  body.rain-on #matrix{ opacity:.9; }
+
+  .crt{
+    position:fixed; inset:0; z-index:60; pointer-events:none;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0px, rgba(0,0,0,.28) 1px, transparent 1px, transparent 3px),
+      radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.6) 100%);
+  }
+  .crt::before{
+    content:''; position:absolute; left:0; right:0; height:22%;
+    background:linear-gradient(180deg, transparent, rgba(140,255,180,.05) 60%, rgba(140,255,180,.12));
+    animation:sweep 8s linear infinite;
+  }
+  .crt::after{
+    content:''; position:absolute; inset:0;
+    background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.5) 100%);
+    animation:flicker 4s infinite steps(2);
+  }
+  @keyframes sweep{ from{ top:-22%; } to{ top:120%; } }
+  @keyframes flicker{
+    0%,100%{ opacity:.85; }
+    10%{ opacity:.9; } 11%{ opacity:.75; }
+    40%{ opacity:.88; } 41%{ opacity:.95; }
+    70%{ opacity:.82; }
+  }
+
+  .shell{ position:relative; z-index:1; height:100vh; display:flex; flex-direction:column; }
+
+  header{
+    height:46px; flex:0 0 auto;
+    display:flex; align-items:center; gap:14px;
+    padding:0 16px;
+    border-bottom:1px solid rgba(55,255,122,.25);
+    background:rgba(1,8,4,.85);
+    font-size:12px; letter-spacing:2px; text-transform:uppercase;
+    text-shadow:var(--glow);
+  }
+  #title{ font-weight:bold; font-size:14px; }
+  #title.glitching{ animation:glitch .35s steps(2) both; }
+  @keyframes glitch{
+    0%{ text-shadow:2px 0 var(--cyan), -2px 0 var(--red); transform:translateX(2px); }
+    25%{ text-shadow:-2px 0 var(--red), 2px 0 var(--cyan); transform:translateX(-2px); }
+    50%{ text-shadow:2px 0 var(--red); transform:translateX(1px); }
+    75%{ text-shadow:-2px 0 var(--cyan); transform:translateX(-1px); }
+    100%{ text-shadow:0 0 var(--glow); transform:translateX(0); }
+  }
+  .spacer{ flex:1; }
+  #status{ color:var(--fg-dim); }
+  #dot{ display:inline-block; width:8px; height:8px; background:var(--fg); margin-right:8px; animation:blink 1.2s steps(1) infinite; box-shadow:0 0 8px var(--fg); }
+  @keyframes blink{ 50% { opacity:0; } }
+
+  #terminal{
+    position:relative;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    background:rgba(1,10,5,.92);
+  }
+  #lines{ flex:1; overflow-y:auto; padding:14px 16px; text-shadow:var(--glow); }
+  #lines::-webkit-scrollbar{ width:8px; }
+  #lines::-webkit-scrollbar-thumb{ background:rgba(55,255,122,.3); }
+
+  .line{ white-space:pre-wrap; word-break:break-all; min-height:1.2em; }
+  .line.dim{ color:var(--fg-dim); }
+  .line.cmd{ color:#c8ffd9; }
+  .line.ok{ color:var(--fg); }
+  .line.warn{ color:var(--amber); }
+  .line.err{ color:var(--red); }
+  .line.accent{ color:var(--cyan); }
+  .line.bold{ font-weight:bold; }
+
+  .inputrow{
+    display:flex; align-items:center; gap:10px;
+    padding:10px 16px;
+    border-top:1px solid rgba(55,255,122,.25);
+    background:rgba(1,8,4,.9);
+  }
+  .prompt{ color:var(--cyan); text-shadow:0 0 6px rgba(55,230,255,.5); }
+  #cmd{
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--fg); font:inherit; font-size:14px; caret-color:var(--fg);
+  }
+  #cmd::selection{ background:rgba(55,255,122,.35); }
+
+  .inputrow{ font-family:'Courier New', ui-monospace, monospace; }
+
+  #terminal.shake{ animation:shake .5s linear; }
+  @keyframes shake{
+    0%,100%{ transform:translate(0,0); }
+    15%{ transform:translate(-10px,3px); } 30%{ transform:translate(9px,-4px); }
+    45%{ transform:translate(-7px,-2px); } 60%{ transform:translate(6px,3px); }
+    75%{ transform:translate(-4px,1px); } 90%{ transform:translate(3px,-2px); }
+  }
+
+  .hint{
+    position:fixed; bottom:10px; right:14px; z-index:55;
+    font-size:10px; letter-spacing:1px; color:rgba(55,255,122,.35);
+    text-transform:uppercase; pointer-events:none;
+  }
+
+  @media (max-width:640px){
+    #title{ font-size:11px; }
+    #status{ display:none; }
+    body{ font-size:12px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="matrix" class="rain"></canvas>
+<div class="crt"></div>
+
+<div class="shell">
+  <header>
+    <span id="title">GHOSTWIRE</span>
+    <span id="status">// secure interface for ghosts</span>
+    <span class="spacer"></span>
+    <span id="status">ENCRYPTED &mdash; NOT REALLY</span>
+  </header>
+
+  <div id="terminal">
+    <div id="lines"></div>
+    <div class="inputrow">
+      <span class="prompt">ghost@null:~$</span>
+      <input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+    </div>
+  </div>
+</div>
+
+<div class="hint">100% fiction &middot; nothing is hacking</div>
+
+<script>
+'use strict';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const termEl = document.getElementById('terminal');
+const linesEl = document.getElementById('lines');
+const inputEl = document.getElementById('cmd');
+const titleEl = document.getElementById('title');
+
+const CHARS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF$#@!?<>*+=|/\\[]{}()';
+
+/* ---------- scroll helpers ---------- */
+function scrollBottom(){ linesEl.scrollTop = linesEl.scrollHeight; }
+function makeLine(cls){ const d = document.createElement('div'); d.className = 'line ' + (cls || ''); linesEl.appendChild(d); scrollBottom(); return d; }
+function print(text, cls){ const d = document.createElement('div'); d.className = 'line ' + (cls || ''); d.textContent = (text === '' ? ' ' : text); linesEl.appendChild(d); scrollBottom(); return d; }
+
+/* ---------- typed line with glitch ---------- */
+function typeLine(text, opts){
+  opts = opts || {};
+  const speed = opts.speed === undefined ? 15 : opts.speed;
+  const glitch = opts.glitch === undefined ? 0.05 : opts.glitch;
+  const cls = opts.cls || '';
+  return new Promise(resolve => {
+    const line = makeLine(cls);
+    let i = 0;
+    const step = () => {
+      if (i < text.length) {
+        let ch = text[i];
+        if (Math.random() < glitch) ch = Math.random() < 0.5 ? '█' : '#';
+        line.textContent = text.slice(0, i) + ch + text.slice(i + 1);
+        i++;
+        setTimeout(step, speed + Math.random() * 25);
+      } else {
+        line.textContent = text;
+        scrollBottom();
+        resolve();
+      }
+    };
+    step();
+  });
+}
+
+/* ---------- progress bar ---------- */
+const BAR_W = 22;
+function barStr(pct){
+  const f = Math.max(0, Math.min(BAR_W, Math.round(BAR_W * pct / 100)));
+  return '█'.repeat(f) + '░'.repeat(BAR_W - f);
+}
+function startProgress(line, label, durMs){
+  const t0 = Date.now();
+  return new Promise(resolve => {
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - t0) / durMs);
+      const pct = Math.round(p * 100);
+      line.textContent = label + ' [' + barStr(pct) + '] ' + String(pct).padStart(3) + '%';
+      if (p < 1) setTimeout(tick, 40); else { line.textContent = label + ' [' + '█'.repeat(BAR_W) + '] 100%'; resolve(); }
+    };
+    tick();
+  });
+}
+
+/* ---------- hex dump ---------- */
+function hexRows(){
+  const rows = [];
+  let addr = 0;
+  const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, '0')).join('');
+  for (let r = 0; r < 3; r++) {
+    const bytes = [];
+    for (let b = 0; b < 8; b++) bytes.push(rnd(2).toUpperCase());
+    rows.push({ addr: addr.toString(16).padStart(4, '0'), bytes: bytes.join(' ') });
+    addr += 8;
+  }
+  return rows;
+}
+
+/* ---------- boot sequence ---------- */
+async function boot(){
+  await sleep(600);
+  await typeLine('GHOSTWIRE BIOS v6.6.6 — secure interface for ghosts', { speed: 22, cls: 'accent' });
+  await typeLine('Memory Test: 65536K ......... OK', { speed: 12, cls: 'dim' });
+  await typeLine('CPU: GHOSTCORE i9 (simulated) .... OK', { speed: 12, cls: 'dim' });
+  await typeLine('Loading neural interface ...... OK', { speed: 12, cls: 'dim' });
+  await typeLine('Mounting /dev/null .............. OK', { speed: 12, cls: 'dim' });
+  await typeLine('Establishing secure channel to 127.0.0.1:1337 ... OK', { speed: 14, cls: 'dim' });
+  await sleep(500);
+  await typeLine('[ OK ] Ghostwire interface online.', { speed: 12 });
+  await typeLine("Type 'help' to begin your infiltration.", { speed: 12, cls: 'dim' });
+  await sleep(600);
+}
+
+/* ---------- commands ---------- */
+async function cmdHelp(){
+  await typeLine('COMMANDS:', { speed: 12 });
+  await typeLine('  scan       deep scan the neighborhood', { speed: 10 });
+  await typeLine('  trace      trace yourself (hilarious)', { speed: 10 });
+  await typeLine('  decrypt    decrypt ... something', { speed: 10 });
+  await typeLine('  firewall   burn the firewall', { speed: 10 });
+  await typeLine('  matrix     summon the matrix', { speed: 10 });
+  await typeLine('  glitch     break reality', { speed: 10 });
+  await typeLine('  clear      clean the terminal', { speed: 10 });
+  await typeLine('  exit       end the session (lol no)', { speed: 10 });
+}
+
+async function cmdScan(){
+  await typeLine('$ ghost@null:~$ scan', { speed: 30, cls: 'cmd' });
+  await typeLine('[INIT] Deep scan starting', { speed: 14 });
+  await typeLine('[ OK ] Discovered node: null-router-7 (10.13.37.10)', { speed: 10 });
+  await typeLine('[ OK ] Port 22/tcp open    -> ssh (probably not)', { speed: 10 });
+  await typeLine('[ OK ] Port 1337/tcp open  -> ghost (definitely not running)', { speed: 10 });
+  await typeLine('[!! ] Port 31337/tcp filtered -> suspicious but chill', { speed: 10, cls: 'warn' });
+  await typeLine('[WARN] 0 real targets found. You just scanned yourself.', { speed: 10, cls: 'warn' });
+}
+
+async function cmdTrace(){
+  await typeLine('$ ghost@null:~$ trace', { speed: 30, cls: 'cmd' });
+  await typeLine('[INIT] Locating target ...', { speed: 14 });
+  const line = print('[TRACE] In progress');
+  await startProgress(line, 'TRACE IN PROGRESS', 2600);
+  await typeLine('TRACE COMPLETE: you are the target. cute.', { speed: 12, cls: 'err' });
+}
+
+async function cmdDecrypt(){
+  await typeLine('$ ghost@null:~$ decrypt', { speed: 30, cls: 'cmd' });
+  await typeLine('[INIT] Generating quantum key ... OK', { speed: 14 });
+  const keyLine = print('KEY: ');
+  await sleep(500);
+  const keyHex = Array.from(crypto.getRandomValues(new Uint8Array(4))).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  keyLine.textContent = 'KEY: 0x' + keyHex;
+  await sleep(600);
+  const hexHead = print('HEX DUMP');
+  const rows = hexRows();
+  for (const r of rows) {
+    const rl = print(r.addr + '  ' + r.bytes);
+    await sleep(220);
+    rl.textContent = r.addr + '  ' + r.bytes;
+  }
+  await sleep(400);
+  await typeLine('DECRYPTION: SUCCESSFUL (as all fiction)', { speed: 14, cls: 'ok' });
+}
+
+async function cmdFirewall(){
+  await typeLine('$ ghost@null:~$ firewall', { speed: 30, cls: 'cmd' });
+  await typeLine('[INIT] Parsing firewall rules ... OK', { speed: 14 });
+  const line = print('Burning through firewall ...');
+  await startProgress(line, 'Burning through firewall', 2400);
+  await typeLine('FIREWALL INCINERATED. It was mostly chainmail.', { speed: 12, cls: 'ok' });
+}
+
+let rainOn = false;
+async function cmdMatrix(){
+  if (!rainOn) {
+    rainOn = true;
+    document.body.classList.add('rain-on');
+    await typeLine('MATRIX MODE: engaged.', { speed: 14, cls: 'accent' });
+    await sleep(400);
+    await typeLine('Incoming packet intercepted: 1337 ... decrypting ... decrypting ... ok it was just DNS.', { speed: 12, cls: 'dim' });
+  } else {
+    rainOn = false;
+    document.body.classList.remove('rain-on');
+    await typeLine('MATRIX MODE: disengaged. The pigeons are safe.', { speed: 12, cls: 'dim' });
+  }
+}
+
+async function cmdGlitch(){
+  titleEl.classList.remove('glitching');
+  void titleEl.offsetWidth;
+  titleEl.classList.add('glitching');
+  await typeLine('GLITCH SEQUENCE INITIATED', { speed: 10, cls: 'err' });
+  await sleep(700);
+  await typeLine('Reality patched: v3.7.8', { speed: 12, cls: 'ok' });
+}
+
+async function cmdExit(){
+  await typeLine('$ ghost@null:~$ exit', { speed: 30, cls: 'cmd' });
+  await typeLine('[!!] There is no escape. (jk — there never was.)', { speed: 12, cls: 'err' });
+  await sleep(1400);
+  termEl.classList.remove('shake');
+  void termEl.offsetWidth;
+  termEl.classList.add('shake');
+  termEl.addEventListener('animationend', () => termEl.classList.remove('shake'), { once: true });
+  await sleep(700);
+  await boot();
+}
+
+/* ---------- command dispatch ---------- */
+async function runCommand(raw){
+  const cmd = raw.trim().toLowerCase();
+  if (cmd === 'clear') { while (linesEl.firstChild) linesEl.removeChild(linesEl.firstChild); return; }
+  await typeLine('$ ghost@null:~$ ' + raw, { speed: 28, cls: 'cmd' });
+  switch (cmd) {
+    case 'help': await cmdHelp(); break;
+    case 'scan': await cmdScan(); break;
+    case 'trace': await cmdTrace(); break;
+    case 'decrypt': await cmdDecrypt(); break;
+    case 'firewall': await cmdFirewall(); break;
+    case 'matrix': await cmdMatrix(); break;
+    case 'glitch': await cmdGlitch(); break;
+    case 'exit': case 'logout': await cmdExit(); break;
+    case 'sudo': await typeLine('You are already root. You are not. This is fiction.', { speed: 12, cls: 'err' }); break;
+    default: await typeLine('command not found: ' + cmd + '   (try "help")', { speed: 12, cls: 'err' });
+  }
+}
+
+/* ---------- matrix rain ---------- */
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+let fontSize = 16, cols = 0, drops = [];
+function resizeRain(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  fontSize = 16;
+  cols = Math.floor(canvas.width / fontSize);
+  drops = Array.from({ length: cols }, () => Math.floor(Math.random() * (canvas.height / fontSize)));
+}
+function rain(){
+  ctx.fillStyle = 'rgba(1,5,3,0.08)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = fontSize + 'px monospace';
+  for (let i = 0; i < cols; i++) {
+    const ch = CHARS[Math.floor(Math.random() * CHARS.length)];
+    const x = i * fontSize;
+    const y = drops[i] * fontSize;
+    ctx.fillStyle = Math.random() < 0.02 ? '#d9ffe6' : '#00c93c';
+    ctx.fillText(ch, x, y);
+    if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
+    drops[i]++;
+  }
+}
+setInterval(rain, 55);
+resizeRain();
+window.addEventListener('resize', resizeRain);
+
+/* ---------- input ---------- */
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const v = inputEl.value;
+    inputEl.value = '';
+    runCommand(v);
+  }
+});
+document.getElementById('terminal').addEventListener('click', () => inputEl.focus());
+
+/* ---------- start ---------- */
+boot();
+</script>
+</body>
+</html>
