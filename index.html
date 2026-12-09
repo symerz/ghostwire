@@ -165,11 +165,10 @@
     0%,100%{ filter:none; }
     40%,65%{ filter:invert(1) hue-rotate(180deg); }
   }
-  @media (prefers-reduced-motion: reduce){
-    .haunted{ animation: haunt-fade 2.2s ease-in-out 1; }
-    .crt, .crt::before, .crt::after, .rain{ animation:none !important; }
-    #terminal.shake{ animation:none !important; }
-  }
+  html.calm .haunted{ animation: haunt-fade 2.2s ease-in-out 1; }
+  html.calm .crt, html.calm .crt::before, html.calm .crt::after, html.calm .rain{ animation:none !important; }
+  html.calm #terminal.shake{ animation:none !important; }
+
   @media (max-width:640px){
     #title{ font-size:11px; }
     #status{ display:none; }
@@ -324,6 +323,7 @@ async function cmdHelp(){
   await typeLine('  matrix     summon the matrix', { speed: 10 });
   await typeLine('  glitch     break reality', { speed: 10 });
   await typeLine('  tip        tip the ghost (this one is real)', { speed: 10, cls: 'warn' });
+  await typeLine('  fx         effects on / off / auto', { speed: 10 });
   await typeLine('  ...and some things that are not on this list.', { speed: 10, cls: 'dim' });
   await typeLine('  clear      clean the terminal', { speed: 10 });
   await typeLine('  exit       end the session (lol no)', { speed: 10 });
@@ -423,6 +423,13 @@ async function say(lines, cls){ for (const l of lines) await typeLine(l, { speed
 async function extraCommand(cmd){
   const parts = cmd.split(/\s+/); const head = parts[0]; const arg = parts.slice(1).join(' ');
   switch (head) {
+    case 'fx': case 'effects': {
+      if (arg === 'on' || arg === 'off') { try { localStorage.setItem('gw_fx', arg); } catch(e){} }
+      else if (arg === 'auto') { try { localStorage.removeItem('gw_fx'); } catch(e){} }
+      const calm = applyFx();
+      await say([calm ? 'effects: calm (no spinning, shaking or falling rain). type: fx on' : 'effects: FULL. type: fx off to calm them, fx auto to follow your device.'], calm ? 'dim' : 'accent');
+      return true;
+    }
     case 'whoami': case 'id': await say(['ghost. no uid. no gid. no body.']); return true;
     case 'pwd': await say(['/dev/null']); return true;
     case 'cd': await say(["you can't go anywhere. you're a ghost. you're already everywhere."], 'dim'); return true;
@@ -542,9 +549,17 @@ function rain(){
     drops[i]++;
   }
 }
-const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (reduceMotion) { for (let i = 0; i < 60; i++) rain(); }  /* still screen of glyphs, no falling */
-else setInterval(rain, 55);
+let rainTimer = null;
+function fxPref(){ try { return localStorage.getItem('gw_fx'); } catch(e){ return null; } }
+function osCalm(){ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function applyFx(){
+  const calm = fxPref() === 'on' ? false : fxPref() === 'off' ? true : osCalm();
+  document.documentElement.classList.toggle('calm', calm);
+  if (calm) { if (rainTimer) { clearInterval(rainTimer); rainTimer = null; } for (let i = 0; i < 60; i++) rain(); }
+  else if (!rainTimer) rainTimer = setInterval(rain, 55);
+  return calm;
+}
+applyFx();
 resizeRain();
 window.addEventListener('resize', resizeRain);
 
