@@ -308,6 +308,7 @@ async function cmdHelp(){
   await typeLine('  matrix     summon the matrix', { speed: 10 });
   await typeLine('  glitch     break reality', { speed: 10 });
   await typeLine('  tip        tip the ghost (this one is real)', { speed: 10, cls: 'warn' });
+  await typeLine('  ...and some things that are not on this list.', { speed: 10, cls: 'dim' });
   await typeLine('  clear      clean the terminal', { speed: 10 });
   await typeLine('  exit       end the session (lol no)', { speed: 10 });
 }
@@ -394,6 +395,76 @@ async function cmdExit(){
 }
 
 
+
+/* ---------- the rabbit hole ---------- */
+let unlocked = false;
+const FILES = {
+  'readme.txt': ["if you are reading this, you are already inside.", "the interesting files are hidden.", "real ghosts look at everything. (ls -a)"],
+  'notes.txt': ["note to self:", "the password is not 'password'.", "the password is where you live.", "(you've seen it every time you typed something.)"],
+  '.ghostkey': ["usage: unlock <password>", "three wrong guesses and nothing happens. this is fiction."],
+};
+async function say(lines, cls){ for (const l of lines) await typeLine(l, { speed: 12, cls: cls || '' }); }
+async function extraCommand(cmd){
+  const parts = cmd.split(/\s+/); const head = parts[0]; const arg = parts.slice(1).join(' ');
+  switch (head) {
+    case 'whoami': case 'id': await say(['ghost. no uid. no gid. no body.']); return true;
+    case 'pwd': await say(['/dev/null']); return true;
+    case 'cd': await say(["you can't go anywhere. you're a ghost. you're already everywhere."], 'dim'); return true;
+    case 'ls': case 'dir':
+      if (arg.includes('-a')) await say(['.  ..  readme.txt  notes.txt  .ghostkey  .hidden/' + (unlocked ? '  .hidden/final.txt' : '')], 'accent');
+      else if (arg.includes('.hidden')) await say([unlocked ? 'final.txt' : 'ls: .hidden: permission denied. (try: unlock)'], unlocked ? 'accent' : 'err');
+      else await say(['readme.txt  notes.txt'], 'accent');
+      return true;
+    case 'cat': case 'less': case 'more': case 'type': {
+      const f = arg.replace(/^\.\//, '');
+      if (!f) { await say(['cat what? (try: ls)'], 'dim'); return true; }
+      if (f === '.hidden/final.txt' || f === 'final.txt') {
+        if (!unlocked) { await say(['cat: ' + f + ': permission denied.'], 'err'); return true; }
+        await say(['', 'you found the bottom of the rabbit hole.', '', "there's nothing down here but a ghost", 'who is glad you stayed this long.', '', 'you scanned yourself, traced yourself,', 'and decrypted nothing. perfect.', '', '— the one who made this', '', "(if this made you smile, 'tip' is the one real thing here.)", "(and there's one more command now: haunt)"], 'warn');
+        return true;
+      }
+      if (FILES[f]) { await say(FILES[f]); return true; }
+      if (f === '.hidden' || f === '.hidden/') { await say(['cat: .hidden: is a directory. a locked one.'], 'err'); return true; }
+      await say(['cat: ' + f + ': no such file. (ghosts misremember too.)'], 'err'); return true;
+    }
+    case 'unlock': {
+      const pw = arg.trim();
+      if (!pw) { await say(['usage: unlock <password>'], 'dim'); return true; }
+      if (['null', '/dev/null', 'ghost@null', '@null'].includes(pw)) {
+        unlocked = true;
+        await typeLine('[ OK ] password accepted.', { speed: 14 });
+        await typeLine('[ OK ] .hidden/ unsealed. something is waiting in there.', { speed: 14, cls: 'accent' });
+      } else {
+        await typeLine('ACCESS DENIED. hint: look at your prompt.', { speed: 12, cls: 'err' });
+      }
+      return true;
+    }
+    case 'haunt': {
+      if (!unlocked) return false;
+      document.body.style.transition = 'filter 1.2s';
+      document.body.style.filter = 'invert(1) hue-rotate(180deg)';
+      await say(['boo.'], 'warn'); await sleep(1400);
+      document.body.style.filter = '';
+      await say(['(you are the ghost now. you always were.)'], 'dim');
+      return true;
+    }
+    case 'rm':
+      if (arg.includes('-rf')) {
+        await typeLine('deleting / ...', { speed: 14, cls: 'err' });
+        for (const d of ['/bin', '/etc', '/home', '/usr', '/var', '/your/dignity']) { print('removed ' + d, 'err'); await sleep(260); }
+        await say(['...', "it's fine. it was all fiction anyway."], 'dim');
+      } else { await say(['rm: nothing here is real enough to delete.'], 'dim'); }
+      return true;
+    case 'ping': await say(['PING ' + (arg || 'the void') + ': 64 bytes from the void: time=∞ ms', 'no reply. the void is busy.']); return true;
+    case 'ssh': await say(['ssh: connection refused. even ghosts have boundaries.'], 'err'); return true;
+    case 'hack': await typeLine('hacking...', { speed: 30 }); await sleep(700); await say(['done. you hacked the planet.', 'the planet was not informed.'], 'warn'); return true;
+    case 'ghost': case 'boo': await say(['   .-.', '  (o o)  boo.', '  | O \\', '   \\   \\', "    `~~~'"], 'accent'); return true;
+    case 'hello': case 'hi': await say(['hello. nobody has said that to me in a while.'], 'dim'); return true;
+    case 'help-me': case 'hint': await say(['start with: ls'], 'dim'); return true;
+  }
+  return false;
+}
+
 /* ---------- tip jar (real) ---------- */
 const tipEl = document.getElementById('tipjar');
 function openTip(){ tipEl.classList.add('open'); document.getElementById('tipclose').focus(); }
@@ -426,7 +497,7 @@ async function runCommand(raw){
     case 'tip': case 'tips': case 'donate': await cmdTip(); break;
     case 'exit': case 'logout': await cmdExit(); break;
     case 'sudo': await typeLine('You are already root. You are not. This is fiction.', { speed: 12, cls: 'err' }); break;
-    default: await typeLine('command not found: ' + cmd + '   (try "help")', { speed: 12, cls: 'err' });
+    default: if (!(await extraCommand(cmd))) await typeLine('command not found: ' + cmd + '   (try "help")', { speed: 12, cls: 'err' });
   }
 }
 
